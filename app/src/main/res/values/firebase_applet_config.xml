@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-calora-014d6583-c383-49b2-9b67-c6e502a20226</string>
+    <string name="recaptcha_site_key" translatable="false">6LdtIFYuAAAAAGB54QnGPKO9aG6lh_w9xvgK4C55</string>
+</resources>

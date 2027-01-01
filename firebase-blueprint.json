@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Personal daily calorie goal and biometric preference used for workout burn estimates.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "dailyCalorieGoal": {
+          "type": "integer",
+          "description": "Daily target net calorie intake (500 to 10000 kcal)."
+        },
+        "weightKg": {
+          "type": "number",
+          "description": "User body weight in kilograms for more accurate workout calorie burn estimation and BMI calculation."
+        },
+        "age": {
+          "type": "integer",
+          "description": "User age in years (5 to 120) used for age-aware BMI guidance."
+        },
+        "heightCm": {
+          "type": "number",
+          "description": "User height in centimeters (50 to 260) used for BMI and healthy weight range calculation."
+        },
+        "country": {
+          "type": "string",
+          "description": "User country used to apply WHO Global vs Asian-Pacific BMI guidelines."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in the greeting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client writes FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp; client writes FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "dailyCalorieGoal", "weightKg", "createdAt", "updatedAt"]
+    },
+    "FoodEntry": {
+      "title": "FoodEntry",
+      "description": "Single logged food or meal item with automatically calculated calories and macros.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Local calendar date in YYYY-MM-DD format."
+        },
+        "name": {
+          "type": "string",
+          "description": "Food name or meal description."
+        },
+        "servingDescription": {
+          "type": "string",
+          "description": "Portion or serving size summary (e.g. 1 bowl, 2 eggs, 250g)."
+        },
+        "mealType": {
+          "type": "string",
+          "enum": ["BREAKFAST", "LUNCH", "DINNER", "SNACK"],
+          "description": "Meal category for daily grouping."
+        },
+        "calories": {
+          "type": "integer",
+          "description": "Total calories for this entry."
+        },
+        "proteinGrams": {
+          "type": "integer",
+          "description": "Estimated protein in grams."
+        },
+        "carbsGrams": {
+          "type": "integer",
+          "description": "Estimated carbohydrates in grams."
+        },
+        "fatGrams": {
+          "type": "integer",
+          "description": "Estimated fat in grams."
+        },
+        "aiEstimated": {
+          "type": "boolean",
+          "description": "True when calculated automatically via AI Logic, false when manually entered or edited."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client writes FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp; client writes FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "name",
+        "servingDescription",
+        "mealType",
+        "calories",
+        "proteinGrams",
+        "carbsGrams",
+        "fatGrams",
+        "aiEstimated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkoutEntry": {
+      "title": "WorkoutEntry",
+      "description": "Logged workout session with duration, type, intensity, and burned calories.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Local calendar date in YYYY-MM-DD format."
+        },
+        "workoutType": {
+          "type": "string",
+          "description": "Activity or exercise type (e.g., Running, Strength Training, Cycling)."
+        },
+        "durationMinutes": {
+          "type": "integer",
+          "description": "Duration of the workout session in minutes."
+        },
+        "intensity": {
+          "type": "string",
+          "enum": ["LOW", "MODERATE", "HIGH"],
+          "description": "Perceived workout intensity."
+        },
+        "caloriesBurned": {
+          "type": "integer",
+          "description": "Calories burned during the workout."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional short note about the workout."
+        },
+        "aiEstimated": {
+          "type": "boolean",
+          "description": "True when burn was calculated automatically via AI Logic."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client writes FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp; client writes FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "dateKey",
+        "workoutType",
+        "durationMinutes",
+        "intensity",
+        "caloriesBurned",
+        "aiEstimated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WeightEntry": {
+      "title": "WeightEntry",
+      "description": "Daily body weight measurement used for trend graphs and BMI tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Local calendar date in YYYY-MM-DD format."
+        },
+        "weightKg": {
+          "type": "number",
+          "description": "Recorded body weight in kilograms (20 to 350)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional short context note (e.g., Morning before breakfast)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp; client writes FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp; client writes FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "dateKey", "weightKg", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user calorie target and weight preferences."
+    },
+    "/users/{userId}/food_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/FoodEntry" },
+      "description": "User's private food log entries across all days."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/WorkoutEntry" },
+      "description": "User's private workout sessions across all days."
+    },
+    "/users/{userId}/weight_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/WeightEntry" },
+      "description": "User's private daily body weight entries for trend analysis."
+    }
+  }
+}
