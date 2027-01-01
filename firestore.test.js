@@ -127,7 +127,37 @@ test("UserProfile create and partial update enforce bounds and immutability", as
       age: 30,
       heightCm: 176.5,
       country: "United States",
+      sex: "MALE",
+      activityLevel: "MODERATE",
+      weightToLoseKg: 5.5,
+      weeklyLossPaceKg: 0.5,
       updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject invalid sex / activityLevel / weightToLoseKg / weeklyLossPaceKg
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      sex: "UNKNOWN",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      activityLevel: "EXTREME",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      weightToLoseKg: -1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      weeklyLossPaceKg: 3.0,
+      updatedAt: new Date(Date.now() - 500),
     })
   );
 
@@ -182,6 +212,22 @@ test("Food entries: owner CRUD succeeds, invalid payloads and cross-user access 
 
   // Valid create (no 'id' field)
   await assertSucceeds(aliceFoods.doc("entry_1").set(validFoodPayload(ALICE_UID)));
+
+  // Valid beverage/drink create
+  await assertSucceeds(
+    aliceFoods.doc("entry_drink").set(
+      validFoodPayload(ALICE_UID, {
+        name: "Iced oat latte",
+        servingDescription: "350ml",
+        mealType: "DRINK",
+        calories: 140,
+        proteinGrams: 3,
+        carbsGrams: 18,
+        fatGrams: 5,
+      })
+    )
+  );
+  await assertSucceeds(aliceFoods.doc("entry_drink").delete());
 
   // Valid partial update preserving createdAt
   await assertSucceeds(

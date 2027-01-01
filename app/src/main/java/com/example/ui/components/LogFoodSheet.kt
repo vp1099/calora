@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -165,9 +166,9 @@ fun LogFoodSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Meal type selector
+            // Meal / Beverage category selector
             Text(
-                text = "Meal",
+                text = "Category",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -181,6 +182,15 @@ fun LogFoodSheet(
                         selected = selectedMealType == meal,
                         onClick = { selectedMealType = meal },
                         label = { Text(meal.label) },
+                        leadingIcon = if (meal == MealType.DRINK) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocalCafe,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else null,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.primary,
@@ -237,8 +247,18 @@ fun LogFoodSheet(
                 OutlinedTextField(
                     value = descriptionInput,
                     onValueChange = { descriptionInput = it },
-                    label = { Text("What did you eat?") },
-                    placeholder = { Text("e.g., 2 boiled eggs, sourdough toast, and oat latte") },
+                    label = {
+                        Text(if (selectedMealType == MealType.DRINK) "What did you drink?" else "What did you eat?")
+                    },
+                    placeholder = {
+                        Text(
+                            if (selectedMealType == MealType.DRINK) {
+                                "e.g., 1 large iced oat latte or 330ml orange juice"
+                            } else {
+                                "e.g., 2 boiled eggs, sourdough toast, and oat latte"
+                            }
+                        )
+                    },
                     minLines = 2,
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -251,16 +271,26 @@ fun LogFoodSheet(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Quick example prompt chips
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+                val samplePrompts = if (selectedMealType == MealType.DRINK) {
+                    listOf(
+                        "Iced oat latte",
+                        "Masala chai",
+                        "Fresh orange juice",
+                        "Protein shake",
+                    )
+                } else {
                     listOf(
                         "2 eggs & toast",
                         "Chicken salad bowl",
                         "Protein smoothie",
                         "Rice, dal & paneer",
-                    ).forEach { sample ->
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    samplePrompts.forEach { sample ->
                         Surface(
                             onClick = { descriptionInput = sample },
                             shape = RoundedCornerShape(50.dp),
@@ -436,7 +466,9 @@ fun LogFoodSheet(
                 OutlinedTextField(
                     value = manualName,
                     onValueChange = { manualName = it; manualError = null },
-                    label = { Text("Food name") },
+                    label = {
+                        Text(if (selectedMealType == MealType.DRINK) "Beverage name" else "Food name")
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -449,7 +481,9 @@ fun LogFoodSheet(
                         value = manualServing,
                         onValueChange = { manualServing = it },
                         label = { Text("Serving size") },
-                        placeholder = { Text("e.g., 1 cup") },
+                        placeholder = {
+                            Text(if (selectedMealType == MealType.DRINK) "e.g., 350ml" else "e.g., 1 cup")
+                        },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f),

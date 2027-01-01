@@ -61,6 +61,10 @@ class CaloraRepository(
         age: Int?,
         heightCm: Double?,
         country: String?,
+        sex: BiologicalSex?,
+        activityLevel: ActivityLevel?,
+        weightToLoseKg: Double?,
+        weeklyLossPaceKg: Double?,
         displayName: String,
         hasExistingProfile: Boolean,
     ): Result<Unit> {
@@ -73,12 +77,22 @@ class CaloraRepository(
             val safeAge = age?.takeIf { it in 5..120 }
             val safeHeight = heightCm?.takeIf { it in 50.0..260.0 }
             val safeCountry = country?.trim()?.take(80)?.takeIf { it.isNotEmpty() }
+            val safeWeightToLose = weightToLoseKg?.coerceIn(0.0, 150.0)?.let {
+                kotlin.math.round(it * 10.0) / 10.0
+            }
+            val safeWeeklyPace = weeklyLossPaceKg?.coerceIn(0.1, 1.5)?.let {
+                kotlin.math.round(it * 100.0) / 100.0
+            }
 
             fun applyOptionalFields(target: MutableMap<String, Any>) {
                 if (safeName.isNotEmpty()) target["displayName"] = safeName
                 if (safeAge != null) target["age"] = safeAge
                 if (safeHeight != null) target["heightCm"] = safeHeight
                 if (safeCountry != null) target["country"] = safeCountry
+                if (sex != null) target["sex"] = sex.name
+                if (activityLevel != null) target["activityLevel"] = activityLevel.name
+                if (safeWeightToLose != null) target["weightToLoseKg"] = safeWeightToLose
+                if (safeWeeklyPace != null) target["weeklyLossPaceKg"] = safeWeeklyPace
             }
 
             if (hasExistingProfile) {

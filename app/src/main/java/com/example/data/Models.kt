@@ -14,7 +14,8 @@ enum class MealType(val label: String) {
     BREAKFAST("Breakfast"),
     LUNCH("Lunch"),
     DINNER("Dinner"),
-    SNACK("Snack");
+    SNACK("Snack"),
+    DRINK("Beverage / Drink");
 
     companion object {
         fun fromRaw(raw: String?): MealType =
@@ -43,12 +44,26 @@ data class UserProfile(
     val age: Int = 0,
     val heightCm: Double = 0.0,
     val country: String = "",
+    val sex: String = "",
+    val activityLevel: String = ActivityLevel.SEDENTARY.name,
+    val weightToLoseKg: Double = 0.0,
+    val weeklyLossPaceKg: Double = 0.5,
     val displayName: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
+    val sexEnum: BiologicalSex?
+        get() = BiologicalSex.fromRaw(sex)
+
+    val activityLevelEnum: ActivityLevel
+        get() = ActivityLevel.fromRaw(activityLevel)
+
     val hasCompleteBodyMetrics: Boolean
-        get() = age in 5..120 && heightCm in 50.0..260.0 && weightKg in 20.0..350.0 && country.isNotBlank()
+        get() = age in 5..120 &&
+            heightCm in 50.0..260.0 &&
+            weightKg in 20.0..350.0 &&
+            country.isNotBlank() &&
+            sexEnum != null
 }
 
 @Keep
@@ -158,12 +173,20 @@ data class ScannedLabelResult(
     val notes: String = "",
     val suggestedMealType: MealType = MealType.SNACK,
 ) {
-    fun toEstimatedFoodItem(gramsConsumed: Double, mealType: MealType): EstimatedFoodItem {
+    fun toEstimatedFoodItem(
+        gramsConsumed: Double,
+        mealType: MealType,
+        unit: String = if (mealType == MealType.DRINK) "ml" else "g",
+    ): EstimatedFoodItem {
         val factor = (gramsConsumed.coerceIn(1.0, 5000.0)) / 100.0
-        val cleanGrams = if (gramsConsumed % 1.0 == 0.0) "${gramsConsumed.toInt()}g" else String.format(Locale.US, "%.1fg", gramsConsumed)
+        val cleanAmount = if (gramsConsumed % 1.0 == 0.0) {
+            "${gramsConsumed.toInt()}$unit"
+        } else {
+            String.format(Locale.US, "%.1f%s", gramsConsumed, unit)
+        }
         return EstimatedFoodItem(
-            name = productName.ifBlank { "Packaged Food" },
-            servingDescription = "$cleanGrams (label scan)",
+            name = productName.ifBlank { if (mealType == MealType.DRINK) "Beverage" else "Packaged Food" },
+            servingDescription = "$cleanAmount (label scan)",
             calories = (caloriesPer100g * factor).toInt().coerceIn(0, 15000),
             proteinGrams = (proteinPer100g * factor).toInt().coerceIn(0, 1000),
             carbsGrams = (carbsPer100g * factor).toInt().coerceIn(0, 2000),

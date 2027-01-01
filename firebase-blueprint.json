@@ -29,6 +29,24 @@
           "type": "string",
           "description": "User country used to apply WHO Global vs Asian-Pacific BMI guidelines."
         },
+        "sex": {
+          "type": "string",
+          "enum": ["MALE", "FEMALE"],
+          "description": "Biological sex used in Mifflin-St Jeor BMR calculation."
+        },
+        "activityLevel": {
+          "type": "string",
+          "enum": ["SEDENTARY", "LIGHT", "MODERATE", "ACTIVE"],
+          "description": "Daily baseline activity level multiplier for base calorie burn (TDEE)."
+        },
+        "weightToLoseKg": {
+          "type": "number",
+          "description": "Amount of weight in kilograms the user wants to lose (0 for maintenance)."
+        },
+        "weeklyLossPaceKg": {
+          "type": "number",
+          "description": "Target weight-loss pace in kilograms per week (0.1 to 1.5)."
+        },
         "displayName": {
           "type": "string",
           "description": "User display name shown in the greeting."
@@ -69,7 +87,7 @@
         },
         "mealType": {
           "type": "string",
-          "enum": ["BREAKFAST", "LUNCH", "DINNER", "SNACK"],
+          "enum": ["BREAKFAST", "LUNCH", "DINNER", "SNACK", "DRINK"],
           "description": "Meal category for daily grouping."
         },
         "calories": {

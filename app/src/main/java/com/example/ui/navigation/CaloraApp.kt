@@ -367,6 +367,7 @@ fun CaloraApp(
                                     remindersEnabled = reminderState.enabled,
                                     nextReminderLabel = nextReminderLabel,
                                     bmiAssessment = data.bmiAssessment,
+                                    bmrAssessment = data.bmrAssessment,
                                     activeDates = activeDates,
                                     onSelectDate = viewModel::selectDate,
                                     onShiftDay = viewModel::shiftSelectedDay,
@@ -441,13 +442,17 @@ fun CaloraApp(
                                     trackedDaysCount = data.trackedDaysCount,
                                     streakDays = data.currentStreakDays,
                                     isSaving = isSaving,
-                                    onSavePreferences = { goal, weight, age, heightCm, country, displayName, hasExisting ->
+                                    onSavePreferences = { goal, weight, age, heightCm, country, sex, activityLevel, weightToLoseKg, weeklyLossPaceKg, displayName, hasExisting ->
                                         viewModel.savePreferences(
                                             dailyCalorieGoal = goal,
                                             weightKg = weight,
                                             age = age,
                                             heightCm = heightCm,
                                             country = country,
+                                            sex = sex,
+                                            activityLevel = activityLevel,
+                                            weightToLoseKg = weightToLoseKg,
+                                            weeklyLossPaceKg = weeklyLossPaceKg,
                                             displayName = displayName,
                                             hasExistingProfile = hasExisting,
                                         )
@@ -575,13 +580,17 @@ fun CaloraApp(
                             BodyMetricsSheet(
                                 userProfile = data.userProfile,
                                 isSaving = isSaving,
-                                onSave = { age, heightCm, weightKg, country ->
+                                onSave = { age, heightCm, weightKg, country, sex, activityLevel, weightToLoseKg, weeklyLossPaceKg, updatedDailyGoal ->
                                     viewModel.savePreferences(
-                                        dailyCalorieGoal = data.userProfile.dailyCalorieGoal,
+                                        dailyCalorieGoal = updatedDailyGoal,
                                         weightKg = weightKg,
                                         age = age,
                                         heightCm = heightCm,
                                         country = country,
+                                        sex = sex,
+                                        activityLevel = activityLevel,
+                                        weightToLoseKg = weightToLoseKg,
+                                        weeklyLossPaceKg = weeklyLossPaceKg,
                                         displayName = data.userProfile.displayName,
                                         hasExistingProfile = data.hasExistingProfile,
                                         onComplete = {

@@ -47,6 +47,10 @@ service cloud.firestore {
              (!('age' in data) || (data.age is int && data.age >= 5 && data.age <= 120)) &&
              (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 50 && data.heightCm <= 260)) &&
              (!('country' in data) || (data.country is string && data.country.size() >= 1 && data.country.size() <= 80)) &&
+             (!('sex' in data) || data.sex in ['MALE', 'FEMALE']) &&
+             (!('activityLevel' in data) || data.activityLevel in ['SEDENTARY', 'LIGHT', 'MODERATE', 'ACTIVE']) &&
+             (!('weightToLoseKg' in data) || (data.weightToLoseKg is number && data.weightToLoseKg >= 0 && data.weightToLoseKg <= 150)) &&
+             (!('weeklyLossPaceKg' in data) || (data.weeklyLossPaceKg is number && data.weeklyLossPaceKg >= 0.1 && data.weeklyLossPaceKg <= 1.5)) &&
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100)) &&
              isValidServerTimestamp(data.createdAt) &&
              isValidServerTimestamp(data.updatedAt);
@@ -57,7 +61,7 @@ service cloud.firestore {
              isValidDateKey(data.dateKey) &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
              data.servingDescription is string && data.servingDescription.size() <= 120 &&
-             data.mealType in ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] &&
+             data.mealType in ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK', 'DRINK'] &&
              data.calories is int && data.calories >= 0 && data.calories <= 15000 &&
              data.proteinGrams is int && data.proteinGrams >= 0 && data.proteinGrams <= 1000 &&
              data.carbsGrams is int && data.carbsGrams >= 0 && data.carbsGrams <= 2000 &&
@@ -99,7 +103,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'dailyCalorieGoal', 'weightKg', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'dailyCalorieGoal', 'weightKg', 'age', 'heightCm', 'country', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'dailyCalorieGoal', 'weightKg', 'age', 'heightCm', 'country', 'sex', 'activityLevel', 'weightToLoseKg', 'weeklyLossPaceKg', 'displayName', 'createdAt', 'updatedAt']) &&
                        isValidUserProfile(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -107,7 +111,7 @@ service cloud.firestore {
                        isValidUserProfile(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['dailyCalorieGoal', 'weightKg', 'age', 'heightCm', 'country', 'displayName', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['dailyCalorieGoal', 'weightKg', 'age', 'heightCm', 'country', 'sex', 'activityLevel', 'weightToLoseKg', 'weeklyLossPaceKg', 'displayName', 'updatedAt']);
 
       allow delete: if false;
 

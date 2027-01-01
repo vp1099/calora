@@ -75,16 +75,28 @@ fun LabelScanResultSection(
         }
     }
 
+    val isDrink = selectedMealType == MealType.DRINK
+    val unitSuffix = if (isDrink) "ml" else "g"
     val serving = result.servingSizeGrams.takeIf { it > 0 } ?: 100.0
-    val presetOptions = remember(serving) {
-        listOf(
-            "½ srv" to (serving * 0.5),
-            "1 srv" to serving,
-            "2 srv" to (serving * 2.0),
-            "50g" to 50.0,
-            "100g" to 100.0,
-            "150g" to 150.0,
-        ).distinctBy { it.second.toInt() }.take(5)
+    val presetOptions = remember(serving, isDrink) {
+        if (isDrink) {
+            listOf(
+                "1 srv" to serving,
+                "200ml" to 200.0,
+                "250ml" to 250.0,
+                "330ml" to 330.0,
+                "500ml" to 500.0,
+            ).distinctBy { it.second.toInt() }.take(5)
+        } else {
+            listOf(
+                "½ srv" to (serving * 0.5),
+                "1 srv" to serving,
+                "2 srv" to (serving * 2.0),
+                "50g" to 50.0,
+                "100g" to 100.0,
+                "150g" to 150.0,
+            ).distinctBy { it.second.toInt() }.take(5)
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -128,7 +140,7 @@ fun LabelScanResultSection(
                 )
 
                 Text(
-                    text = "Per 100g · ${result.basisNote}",
+                    text = "Per 100$unitSuffix · ${result.basisNote}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -221,7 +233,7 @@ fun LabelScanResultSection(
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
-                        text = "How many grams did you eat?",
+                        text = if (isDrink) "How many ml did you drink?" else "How many grams did you eat?",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -234,8 +246,8 @@ fun LabelScanResultSection(
                         gramsInput = value.filter { ch -> ch.isDigit() || ch == '.' }.take(6)
                         gramsError = null
                     },
-                    label = { Text("Amount eaten (grams)") },
-                    suffix = { Text("g") },
+                    label = { Text(if (isDrink) "Volume drunk (ml)" else "Amount eaten (grams)") },
+                    suffix = { Text(unitSuffix) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(14.dp),
@@ -314,7 +326,11 @@ fun LabelScanResultSection(
             onClick = {
                 val g = parsedGrams
                 if (g == null) {
-                    gramsError = "Enter a valid weight between 1 and 5,000 grams."
+                    gramsError = if (isDrink) {
+                        "Enter a valid volume between 1 and 5,000 ml."
+                    } else {
+                        "Enter a valid weight between 1 and 5,000 grams."
+                    }
                 } else {
                     val item = result.copy(productName = productNameInput.trim().ifBlank { result.productName })
                         .toEstimatedFoodItem(gramsConsumed = g, mealType = selectedMealType)

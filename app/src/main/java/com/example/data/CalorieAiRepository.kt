@@ -52,8 +52,8 @@ class CalorieAiRepository {
                         "carbsGrams" to Schema.integer(description = "Estimated total carbohydrates in grams"),
                         "fatGrams" to Schema.integer(description = "Estimated fat in grams"),
                         "suggestedMealType" to Schema.enumeration(
-                            values = listOf("BREAKFAST", "LUNCH", "DINNER", "SNACK"),
-                            description = "Best matching meal category",
+                            values = listOf("BREAKFAST", "LUNCH", "DINNER", "SNACK", "DRINK"),
+                            description = "Best matching meal or beverage category (use DRINK for beverages, coffee, tea, juice, smoothies, shakes, soda, milk, alcohol, etc.)",
                         ),
                     ),
                 ),
@@ -85,8 +85,8 @@ class CalorieAiRepository {
             "ingredientsSummary" to Schema.string(description = "Concise summary of visible ingredients list, or empty if not visible"),
             "notes" to Schema.string(description = "Short note about any unreadable fields, added sugars, or conversion"),
             "suggestedMealType" to Schema.enumeration(
-                values = listOf("BREAKFAST", "LUNCH", "DINNER", "SNACK"),
-                description = "Best matching meal category",
+                values = listOf("BREAKFAST", "LUNCH", "DINNER", "SNACK", "DRINK"),
+                description = "Best matching meal or beverage category (use DRINK for bottled/carton/canned drinks and beverages)",
             ),
         ),
         optionalProperties = listOf("fiberPer100g", "sugarPer100g", "sodiumMgPer100g", "ingredientsSummary", "notes"),
@@ -108,8 +108,8 @@ class CalorieAiRepository {
                         "fatGrams" to Schema.integer(description = "Estimated fat in grams"),
                         "confidenceNote" to Schema.string(description = "Short note e.g. 'clear portion', 'oil/ghee estimated'"),
                         "suggestedMealType" to Schema.enumeration(
-                            values = listOf("BREAKFAST", "LUNCH", "DINNER", "SNACK"),
-                            description = "Best matching meal category",
+                            values = listOf("BREAKFAST", "LUNCH", "DINNER", "SNACK", "DRINK"),
+                            description = "Best matching meal or beverage category (use DRINK for beverages and liquid items)",
                         ),
                     ),
                 ),
@@ -157,9 +157,10 @@ class CalorieAiRepository {
 
     private val foodSystemInstruction = content {
         text(
-            "You are a precise registered nutritionist calculator. Given any natural-language food description " +
-                "(single food, branded item, home-cooked dish, regional cuisine, or multi-item meal), split it into " +
+            "You are a precise registered nutritionist calculator. Given any natural-language food or beverage description " +
+                "(single food, drink, coffee, smoothie, branded item, home-cooked dish, regional cuisine, or multi-item meal), split it into " +
                 "clear individual items with realistic portion sizes, calories (kcal), protein (g), carbs (g), and fat (g). " +
+                "Set suggestedMealType to DRINK for standalone beverages/drinks. " +
                 "If quantities are omitted, assume one standard adult serving. Never omit calories for any item; " +
                 "round macros and calories to realistic non-negative whole integers."
         )

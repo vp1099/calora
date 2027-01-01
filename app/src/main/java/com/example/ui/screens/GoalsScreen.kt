@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,13 +57,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.ActivityLevel
+import com.example.data.BiologicalSex
 import com.example.data.BmiCalculator
+import com.example.data.BmrCalculator
 import com.example.data.UserProfile
 import com.example.data.WeightEntry
 import com.example.ui.components.BmiStatusCard
+import com.example.ui.components.BmrStatusCard
 import com.example.ui.components.WeightCheckInCard
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GoalsScreen(
     userProfile: UserProfile,
@@ -78,6 +86,10 @@ fun GoalsScreen(
         age: Int?,
         heightCm: Double?,
         country: String?,
+        sex: BiologicalSex?,
+        activityLevel: ActivityLevel?,
+        weightToLoseKg: Double?,
+        weeklyLossPaceKg: Double?,
         displayName: String,
         hasExistingProfile: Boolean,
     ) -> Unit,
@@ -120,6 +132,22 @@ fun GoalsScreen(
     var countryInput by remember(userProfile.country) {
         mutableStateOf(userProfile.country)
     }
+    var selectedSex by remember(userProfile.sex) {
+        mutableStateOf(userProfile.sexEnum)
+    }
+    var selectedActivity by remember(userProfile.activityLevel) {
+        mutableStateOf(userProfile.activityLevelEnum)
+    }
+    var weightToLoseInput by remember(userProfile.weightToLoseKg) {
+        mutableStateOf(
+            if (userProfile.weightToLoseKg <= 0.0) "0"
+            else if (userProfile.weightToLoseKg % 1.0 == 0.0) userProfile.weightToLoseKg.toInt().toString()
+            else String.format(Locale.US, "%.1f", userProfile.weightToLoseKg)
+        )
+    }
+    var selectedPaceKg by remember(userProfile.weeklyLossPaceKg) {
+        mutableDoubleStateOf(userProfile.weeklyLossPaceKg.coerceIn(0.25, 1.0))
+    }
     var countryMenuExpanded by remember { mutableStateOf(false) }
     var nameInput by remember(userProfile.displayName) {
         mutableStateOf(userProfile.displayName)
@@ -132,6 +160,32 @@ fun GoalsScreen(
         if (ft != null && ft in 1..8 && inch in 0..11) BmiCalculator.feetInchesToCm(ft, inch) else null
     } else {
         heightCmInput.toDoubleOrNull()
+    }
+    val parsedLossKg = weightToLoseInput.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+
+    val liveBmrAssessment = remember(
+        ageInput,
+        weightInput,
+        resolvedHeightCm,
+        selectedSex,
+        selectedActivity,
+        parsedLossKg,
+        selectedPaceKg,
+    ) {
+        val age = ageInput.toIntOrNull()
+        val weight = weightInput.toDoubleOrNull()
+        val sex = selectedSex
+        if (age != null && weight != null && resolvedHeightCm != null && sex != null) {
+            BmrCalculator.calculate(
+                weightKg = weight,
+                heightCm = resolvedHeightCm,
+                age = age,
+                sex = sex,
+                activityLevel = selectedActivity,
+                weightToLoseKg = parsedLossKg,
+                weeklyLossPaceKg = selectedPaceKg,
+            )
+        } else null
     }
 
     val liveBmiAssessment = remember(ageInput, weightInput, resolvedHeightCm, countryInput, goalInput) {
@@ -230,6 +284,18 @@ fun GoalsScreen(
                 }
             }
 
+            // Live BMR & Target Preview Card
+            if (liveBmrAssessment != null) {
+                BmrStatusCard(
+                    assessment = liveBmrAssessment,
+                    currentDailyGoal = goalInput.toIntOrNull(),
+                    onApplyTarget = { target ->
+                        goalInput = target.toString()
+                        errorMessage = null
+                    },
+                )
+            }
+
             // Live BMI Preview Card
             if (liveBmiAssessment != null) {
                 BmiStatusCard(
@@ -301,9 +367,31 @@ fun GoalsScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Body metrics (BMI & workout burn)",
+                            text = "Body metrics (BMI, BMR & workout burn)",
                             style = MaterialTheme.typography.titleSmall,
                         )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Sex (for BMR)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BiologicalSex.entries.forEach { sex ->
+                                FilterChip(
+                                    selected = selectedSex == sex,
+                                    onClick = { selectedSex = sex; errorMessage = null },
+                                    label = { Text(sex.label) },
+                                    modifier = Modifier.testTag("goals_sex_${sex.name.lowercase(Locale.US)}"),
+                                )
+                            }
+                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -485,6 +573,87 @@ fun GoalsScreen(
                         }
                     }
 
+                    // Activity level & weight-loss goal for BMR target
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Daily activity level",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            ActivityLevel.entries.forEach { level ->
+                                FilterChip(
+                                    selected = selectedActivity == level,
+                                    onClick = { selectedActivity = level },
+                                    label = { Text(level.label) },
+                                    modifier = Modifier.testTag("goals_activity_${level.name.lowercase(Locale.US)}"),
+                                )
+                            }
+                        }
+                        Text(
+                            text = selectedActivity.description,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = weightToLoseInput,
+                        onValueChange = { raw ->
+                            val filtered = raw.filter { ch -> ch.isDigit() || ch == '.' }
+                            if (filtered.count { it == '.' } <= 1 && filtered.length <= 5) {
+                                weightToLoseInput = filtered
+                                errorMessage = null
+                            }
+                        },
+                        label = { Text("Weight to lose (kg)") },
+                        placeholder = { Text("0 to maintain") },
+                        suffix = { Text("kg") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("goals_weight_to_lose_input"),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        BmrCalculator.WEIGHT_LOSS_PRESETS_KG.forEach { preset ->
+                            val label = if (preset == 0.0) "Maintain" else "−${preset.toInt()} kg"
+                            val textVal = if (preset == 0.0) "0" else preset.toInt().toString()
+                            FilterChip(
+                                selected = parsedLossKg == preset,
+                                onClick = { weightToLoseInput = textVal; errorMessage = null },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+
+                    if (parsedLossKg > 0.0) {
+                        Text(
+                            text = "Weekly loss pace",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            BmrCalculator.PACE_OPTIONS_KG_PER_WEEK.forEach { pace ->
+                                FilterChip(
+                                    selected = selectedPaceKg == pace,
+                                    onClick = { selectedPaceKg = pace },
+                                    label = { Text("$pace kg/wk") },
+                                )
+                            }
+                        }
+                    }
+
                     if (errorMessage != null) {
                         Text(
                             text = errorMessage.orEmpty(),
@@ -505,6 +674,7 @@ fun GoalsScreen(
                                 heightCmInput.isNotBlank()
                             }
                             val countryClean = countryInput.trim().takeIf { it.isNotEmpty() }
+                            val loss = weightToLoseInput.trim().ifEmpty { "0" }.toDoubleOrNull()
 
                             when {
                                 goal == null || goal < 500 || goal > 10000 ->
@@ -517,12 +687,20 @@ fun GoalsScreen(
                                     errorMessage = "Height must be between 50 and 260 cm."
                                 countryClean != null && countryClean.length > 80 ->
                                     errorMessage = "Country name must be 80 characters or fewer."
+                                loss == null || loss < 0.0 || loss > 150.0 ->
+                                    errorMessage = "Weight to lose must be between 0 and 150 kg."
+                                loss >= weight - 19.0 ->
+                                    errorMessage = "Target weight must remain at least 20 kg."
                                 else -> onSavePreferences(
                                     goal,
                                     weight,
                                     age,
                                     if (hasHeightInput) resolvedHeightCm else null,
                                     countryClean,
+                                    selectedSex,
+                                    selectedActivity,
+                                    loss,
+                                    selectedPaceKg,
                                     nameInput.trim(),
                                     hasExistingProfile,
                                 )

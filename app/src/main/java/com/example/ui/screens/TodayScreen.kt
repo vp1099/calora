@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restaurant
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.BmiAssessment
+import com.example.data.BmrAssessment
 import com.example.data.DailySummary
 import com.example.data.DateKeys
 import com.example.data.FoodEntry
@@ -62,6 +64,8 @@ import com.example.data.WorkoutEntry
 import com.example.ui.components.AutoCalcPill
 import com.example.ui.components.BmiSetupPromptCard
 import com.example.ui.components.BmiStatusCard
+import com.example.ui.components.BmrSetupPromptCard
+import com.example.ui.components.BmrStatusCard
 import com.example.ui.components.MacroProgressStrip
 import com.example.ui.components.NetCalorieHeroCard
 import com.example.ui.components.WeightCheckInCard
@@ -76,6 +80,7 @@ fun TodayScreen(
     remindersEnabled: Boolean,
     nextReminderLabel: String?,
     bmiAssessment: BmiAssessment?,
+    bmrAssessment: BmrAssessment?,
     activeDates: Set<String>,
     onSelectDate: (String) -> Unit,
     onShiftDay: (Int) -> Unit,
@@ -239,6 +244,18 @@ fun TodayScreen(
                     )
                 } else {
                     BmiSetupPromptCard(onSetupClick = onOpenBodyMetrics)
+                }
+            }
+
+            // BMR, Base Daily Calorie Burn & Weight-Loss Target Card
+            item(key = "bmr") {
+                if (bmrAssessment != null) {
+                    BmrStatusCard(
+                        assessment = bmrAssessment,
+                        onClick = onOpenBodyMetrics,
+                    )
+                } else {
+                    BmrSetupPromptCard(onSetupClick = onOpenBodyMetrics)
                 }
             }
 
@@ -576,17 +593,21 @@ private fun FoodEntryCard(
                 .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val isDrink = entry.mealTypeEnum == MealType.DRINK
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(
+                        if (isDrink) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                        else MaterialTheme.colorScheme.primaryContainer
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Restaurant,
+                    imageVector = if (isDrink) Icons.Rounded.LocalCafe else Icons.Rounded.Restaurant,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isDrink) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(19.dp),
                 )
             }

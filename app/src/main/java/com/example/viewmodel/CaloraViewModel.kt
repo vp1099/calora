@@ -5,8 +5,12 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ActivityLevel
+import com.example.data.BiologicalSex
 import com.example.data.BmiAssessment
 import com.example.data.BmiCalculator
+import com.example.data.BmrAssessment
+import com.example.data.BmrCalculator
 import com.example.data.CaloraRepository
 import com.example.data.CalorieAiRepository
 import com.example.data.DailySummary
@@ -77,6 +81,7 @@ data class CaloraDashboardData(
     val weightEntries: List<WeightEntry>,
     val userProfile: UserProfile,
     val bmiAssessment: BmiAssessment?,
+    val bmrAssessment: BmrAssessment?,
     val hasExistingProfile: Boolean,
     val trackedDaysCount: Int,
     val currentStreakDays: Int,
@@ -267,6 +272,19 @@ class CaloraViewModel(
         } else {
             null
         }
+        val bmrAssessment = resolvedProfile.sexEnum?.let { sex ->
+            if (resolvedProfile.age in 5..120 && resolvedProfile.heightCm in 50.0..260.0) {
+                BmrCalculator.calculate(
+                    weightKg = resolvedProfile.weightKg,
+                    heightCm = resolvedProfile.heightCm,
+                    age = resolvedProfile.age,
+                    sex = sex,
+                    activityLevel = resolvedProfile.activityLevelEnum,
+                    weightToLoseKg = resolvedProfile.weightToLoseKg,
+                    weeklyLossPaceKg = resolvedProfile.weeklyLossPaceKg,
+                )
+            } else null
+        }
 
         DataUiState.Success(
             CaloraDashboardData(
@@ -276,6 +294,7 @@ class CaloraViewModel(
                 weightEntries = sortedWeights,
                 userProfile = resolvedProfile,
                 bmiAssessment = bmiAssessment,
+                bmrAssessment = bmrAssessment,
                 hasExistingProfile = rawProfile != null,
                 trackedDaysCount = activeDates.size,
                 currentStreakDays = streak,
@@ -659,6 +678,10 @@ class CaloraViewModel(
         age: Int?,
         heightCm: Double?,
         country: String?,
+        sex: BiologicalSex?,
+        activityLevel: ActivityLevel?,
+        weightToLoseKg: Double?,
+        weeklyLossPaceKg: Double?,
         displayName: String,
         hasExistingProfile: Boolean,
         onComplete: () -> Unit = {},
@@ -672,13 +695,17 @@ class CaloraViewModel(
                 age = age,
                 heightCm = heightCm,
                 country = country,
+                sex = sex,
+                activityLevel = activityLevel,
+                weightToLoseKg = weightToLoseKg,
+                weeklyLossPaceKg = weeklyLossPaceKg,
                 displayName = displayName,
                 hasExistingProfile = hasExistingProfile,
             )
             _isSaving.value = false
             result.fold(
                 onSuccess = {
-                    _actionMessage.value = "Profile & BMI updated"
+                    _actionMessage.value = "Profile, BMI & BMR updated"
                     onComplete()
                 },
                 onFailure = { error -> _actionMessage.value = error.localizedMessage ?: "Failed to save preferences." },
