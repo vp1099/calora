@@ -62,6 +62,7 @@ import com.example.data.CaloraRepository
 import com.example.data.CalorieAiRepository
 import com.example.data.FoodEntry
 import com.example.data.ScanMode
+import com.example.data.WatchCalorieMode
 import com.example.data.WorkoutEntry
 import com.example.notifications.WeightReminderScheduler
 import com.example.ui.components.BodyMetricsSheet
@@ -175,6 +176,9 @@ fun CaloraApp(
     }
     var autoSyncEnabled by remember(watchPrefs) {
         mutableStateOf(watchPrefs.getBoolean("auto_sync_enabled", true))
+    }
+    var watchCalorieMode by remember(watchPrefs) {
+        mutableStateOf(WatchCalorieMode.fromId(watchPrefs.getString("calorie_mode", WatchCalorieMode.TOTAL.id)))
     }
     var lastAutoSyncMs by remember(watchPrefs) {
         mutableLongStateOf(watchPrefs.getLong("last_auto_sync_ms", 0L))
@@ -298,8 +302,11 @@ fun CaloraApp(
                             data.allHistory.flatMap { it.workouts }
                         }
                         val latestWeightKg by rememberUpdatedState(data.userProfile.weightKg)
+                        val latestHeightCm by rememberUpdatedState(data.userProfile.heightCm)
+                        val latestBmrCalories by rememberUpdatedState(data.bmrAssessment?.bmrCalories)
                         val latestWorkouts by rememberUpdatedState(allExistingWorkouts)
                         val latestAutoSyncEnabled by rememberUpdatedState(autoSyncEnabled)
+                        val latestCalorieMode by rememberUpdatedState(watchCalorieMode)
                         val latestLastSyncMs by rememberUpdatedState(lastAutoSyncMs)
 
                         fun triggerAutoSync(force: Boolean) {
@@ -310,6 +317,9 @@ fun CaloraApp(
                                 context = context,
                                 userWeightKg = latestWeightKg,
                                 existingWorkouts = latestWorkouts,
+                                calorieMode = latestCalorieMode,
+                                dailyBmrCalories = latestBmrCalories,
+                                userHeightCm = latestHeightCm,
                                 onSyncedTimestamp = { ts ->
                                     lastAutoSyncMs = ts
                                     watchPrefs.edit().putLong("last_auto_sync_ms", ts).apply()
@@ -637,6 +647,7 @@ fun CaloraApp(
                                 userWeightKg = data.userProfile.weightKg,
                                 syncState = watchSyncState,
                                 autoSyncEnabled = autoSyncEnabled,
+                                calorieMode = watchCalorieMode,
                                 lastSyncedMs = lastAutoSyncMs,
                                 isSaving = isSaving,
                                 onToggleAutoSync = { enabled ->
@@ -646,12 +657,19 @@ fun CaloraApp(
                                         triggerAutoSync(force = true)
                                     }
                                 },
+                                onChangeCalorieMode = { mode ->
+                                    watchCalorieMode = mode
+                                    watchPrefs.edit().putString("calorie_mode", mode.id).apply()
+                                },
                                 onLoadWorkouts = { daysBack ->
                                     viewModel.loadWatchWorkouts(
                                         context = context,
                                         daysBack = daysBack,
                                         userWeightKg = data.userProfile.weightKg,
                                         existingWorkouts = allExistingWorkouts,
+                                        calorieMode = watchCalorieMode,
+                                        dailyBmrCalories = data.bmrAssessment?.bmrCalories,
+                                        userHeightCm = data.userProfile.heightCm,
                                     )
                                 },
                                 onImportWorkouts = { chosen ->

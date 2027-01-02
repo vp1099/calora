@@ -332,20 +332,33 @@ class CaloraRepository(
                 require(DATE_KEY_REGEX.matches(workout.dateKey)) { "Invalid date format." }
                 val cleanType = workout.workoutType.trim().take(100)
                 require(cleanType.isNotEmpty()) { "Workout type cannot be blank." }
-                val docRef = workoutCollection(uid).document()
-                val payload = mapOf(
-                    "userId" to uid,
-                    "dateKey" to workout.dateKey,
-                    "workoutType" to cleanType,
-                    "durationMinutes" to workout.durationMinutes.coerceIn(1, 720),
-                    "intensity" to workout.intensity.name,
-                    "caloriesBurned" to workout.caloriesBurned.coerceIn(0, 10000),
-                    "notes" to workout.syncNotes,
-                    "aiEstimated" to !workout.caloriesFromWatch,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                )
-                batch.set(docRef, payload)
+                val existingId = workout.existingWorkoutId?.takeIf { it.isNotBlank() }
+                if (workout.alreadySynced && existingId != null) {
+                    val docRef = workoutCollection(uid).document(existingId)
+                    val updatePayload = mapOf(
+                        "durationMinutes" to workout.durationMinutes.coerceIn(1, 720),
+                        "caloriesBurned" to workout.caloriesBurned.coerceIn(0, 10000),
+                        "notes" to workout.syncNotes,
+                        "aiEstimated" to !workout.caloriesFromWatch,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                    batch.update(docRef, updatePayload)
+                } else {
+                    val docRef = workoutCollection(uid).document()
+                    val payload = mapOf(
+                        "userId" to uid,
+                        "dateKey" to workout.dateKey,
+                        "workoutType" to cleanType,
+                        "durationMinutes" to workout.durationMinutes.coerceIn(1, 720),
+                        "intensity" to workout.intensity.name,
+                        "caloriesBurned" to workout.caloriesBurned.coerceIn(0, 10000),
+                        "notes" to workout.syncNotes,
+                        "aiEstimated" to !workout.caloriesFromWatch,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                    batch.set(docRef, payload)
+                }
             }
             batch.commit().await()
             Result.success(Unit)

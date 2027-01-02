@@ -84,6 +84,10 @@ class PermissionsRationaleActivity : ComponentActivity() {
                                     text = "• Active & total calories burned during each workout session.",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
+                                Text(
+                                    text = "• Step counts to record workout steps and calculate extra non-workout steps.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
                             }
                         }
 

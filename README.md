@@ -1,6 +1,6 @@
 # Calora
 
-**Calora** is a personal Android health, nutrition, and fitness tracker built with Kotlin, Jetpack Compose, and Material Design 3. It helps you log daily meals, beverages, workouts, and body weight, scan packaged nutrition labels or meal plates with the camera, sync workouts automatically from a Pixel Watch via Health Connect, assess region-aware BMI, calculate BMR / daily base calorie burn (TDEE) with personalized weight-loss calorie targets, and receive random daily weight check-in notifications.
+**Calora** is a personal Android health, nutrition, and fitness tracker built with Kotlin, Jetpack Compose, and Material Design 3. It helps you log daily meals, beverages, workouts, and body weight, scan packaged nutrition labels or meal plates with the camera, sync workouts, exact calories, workout steps, and extra non-workout steps automatically from a Pixel Watch via Health Connect, assess region-aware BMI, calculate BMR / daily base calorie burn (TDEE) with personalized weight-loss calorie targets, and receive random daily weight check-in notifications.
 
 ---
 
@@ -17,6 +17,7 @@
   - Drink-tailored prompts and quick examples in `LogFoodSheet` (e.g., *"Iced oat latte"*, *"330ml orange juice"*) and manual entry fields labeled for beverage name and `ml` servings.
   - Scanner integration switches unit labels, prompts, and preset sizes to milliliters (`1 srv`, `200ml`, `250ml`, `330ml`, `500ml`) when scanning a drink.
 - **AI-Assisted Logging (`CalorieAiRepository`)**: Describe foods, drinks, or workouts in plain language to calculate calories, macros, and burn via **Firebase AI Logic** (`Firebase.ai`)—no client-side API key required. Manual entry is also supported for both food/drinks and workouts.
+- **Readable Synced Workout Notes**: Workout cards display up to two lines of notes so synced step counts and extra non-workout step breakdowns are visible right on the dashboard.
 
 ### 2. Camera Food & Label Scanner (`FoodScannerSheet` / `FoodScannerResults`)
 - **Packet / Label Mode**: Capture or select a photo of a nutrition facts panel and ingredients list. Calora extracts per-100g nutrition values (calories, protein, carbs, fat, fiber, sugar, sodium) plus an ingredients summary, then asks how many **grams** (food) or **ml** (beverage/drink) you consumed to scale calories and macros accurately.
@@ -52,10 +53,19 @@
   - **BodyMetricsSheet**: Includes live BMR preview and an **"Apply as daily calorie goal"** switch (enabled by default).
 
 ### 5. Pixel Watch & Health Connect Sync (`HealthConnectSyncManager` / `WatchSyncSheet`)
-- Reads **exercise sessions**, **active calories burned**, and **total calories burned** from Android **Health Connect** (`androidx.health.connect:connect-client:1.1.0`), covering workouts synced from Pixel Watch and Fitbit.
-- Declares `PermissionsRationaleActivity` and the Android 14+ `ViewPermissionUsageActivity` alias so Health Connect permissions work seamlessly on Pixel 7 and newer devices.
-- **Automatic Sync**: Checks for new watch workouts on launch and app resume (`ON_RESUME`) with a **2-minute cooldown**, in-session deduplication, and an `auto_sync_enabled` toggle (defaults to `true`) inside the Watch Sync sheet.
-- **Manual Sync**: Choose a lookback window (`Today`, `7 days`, `14 days`, `30 days`), preview workouts with already-imported detection, and batch-import selected sessions.
+- Reads **exercise sessions**, **active calories burned**, **total calories burned**, and **step counts** from Android **Health Connect** (`androidx.health.connect:connect-client:1.1.0`), covering workouts synced from Pixel Watch and Fitbit.
+- **Accurate Origin-Filtered Calorie Resolution**:
+  - Filters calorie reads strictly to the workout session's own `dataOrigin` first so other apps (e.g., Google Fit) cannot double-count or pollute totals.
+  - Reads raw calorie intervals using a timeline sweep that prefers the most granular overlapping slices (even when a coarse hourly/daily summary shares the same start/end boundaries) and linearly prorates partial overlaps, falling back to origin-filtered `AggregateRequest` only when raw records are unavailable.
+  - **Calorie Mode Toggle**: Persisted preference (`calora_watch_prefs` → `calorie_mode`) letting you choose **Watch total** (default—matches the Pixel Watch / Fitbit workout summary) or **Active only** (uses `ActiveCaloriesBurnedRecord`, or derives `Total − session BMR` when Fitbit omits active records). Both raw totals are shown on each workout row when available.
+  - **In-Place Calorie & Step Updates**: Previously synced workouts whose calories or step counts changed show an update indicator (`Update old → new kcal` / `Add X steps`) and update the existing Firestore entry in place without duplicating it (exact token-boundary matching prevents substring collisions).
+- **Workout Steps & Extra Non-Workout Steps**:
+  - Attaches deduplicated, prorated step counts to each synced workout (`"X steps · Synced from ..."`).
+  - Isolates **extra steps** taken *strictly outside* all merged workout windows for each day (`totalSteps − workoutSteps`, merging overlapping workouts so no step is double-counted or subtracted twice).
+  - Calculates **net active walking calories only for those extra steps** (`0.72 kcal/kg/km`, stride length `0.414 × heightCm` or `0.76 m` default; minimum `100` extra steps and `1 kcal` threshold; duration estimated at `~100 steps/min`, clamped `1–720 min`) and logs/updates a single **`Extra Daily Steps`** entry per day in your workout log with its full breakdown (`"X extra steps · Y total − Z workout"`).
+- **Graceful Steps Permission Upgrade**: Declares `PermissionsRationaleActivity` (updated to disclose read-only step access) and the Android 14+ `ViewPermissionUsageActivity` alias. Existing users who granted workout permissions previously can keep syncing workouts immediately and see an inline **Enable steps sync / Allow** banner in `WatchSyncSheet` to grant `READ_STEPS`.
+- **Automatic Sync**: Checks for new watch workouts and extra daily steps on launch and app resume (`ON_RESUME`) with a **2-minute cooldown**, waits up to 15 minutes for fresh workouts without watch calories yet (avoiding premature MET estimates), upgrades earlier MET-estimated watch entries automatically when real watch calories arrive, backfills missing workout step notes, keeps each day's **`Extra Daily Steps`** entry updated as you walk, and includes an `auto_sync_enabled` toggle (defaults to `true`).
+- **Manual Sync**: Choose a lookback window (`Today`, `7 days`, `14 days`, `30 days`), preview workouts and extra non-workout steps with already-synced and update detection, and batch-import or update selected entries atomically.
 
 ### 6. Daily Weight Tracking, Random Nudges & Trend Graphs
 - **Weight Check-In Sheet (`LogWeightSheet`)**: Accessible from **Today**, **History**, and **Goals**. Includes numeric `kg` input, `−0.5 / −0.1 / +0.1 / +0.5` steppers, date selector for backfilling, optional notes (≤ 160 chars), live delta vs. the previous entry, and recent log history with delete support.
@@ -127,6 +137,7 @@ Declared in `app/src/main/AndroidManifest.xml`:
 | `health.READ_EXERCISE` | Read workout sessions from Health Connect / Pixel Watch |
 | `health.READ_ACTIVE_CALORIES_BURNED` | Read active calorie burn records from Health Connect |
 | `health.READ_TOTAL_CALORIES_BURNED` | Read total calorie burn records from Health Connect |
+| `health.READ_STEPS` | Read step counts to attach workout steps and calculate extra non-workout steps |
 | `POST_NOTIFICATIONS` | Runtime permission (Android 13+) for daily random weight check-in nudges |
 | `RECEIVE_BOOT_COMPLETED` | Reschedule daily random weight reminders after device reboot |
 
@@ -177,7 +188,7 @@ Security rules enforce:
 │           │   ├── CaloraRepository.kt          # Firestore CRUD & snapshot Flow streams
 │           │   ├── CalorieAiRepository.kt       # Firebase AI Logic prompts & JSON schemas
 │           │   ├── FirestoreErrorHandler.kt     # Structured Firestore error reporting
-│           │   ├── HealthConnectSyncManager.kt  # Pixel Watch / Health Connect workout reader
+│           │   ├── HealthConnectSyncManager.kt  # Health Connect workouts, exact calories & extra steps
 │           │   ├── ImageUtils.kt                # Safe bitmap downscaling & EXIF orientation fix
 │           │   └── Models.kt                    # Firestore data classes, scan/sync DTOs, DateKeys
 │           ├── notifications/
@@ -209,6 +220,8 @@ Security rules enforce:
 │           │       └── Type.kt
 │           └── viewmodel/
 │               └── CaloraViewModel.kt           # Combined UI state, BMI/BMR assessment & async actions
+│       └── test/java/com/example/
+│           └── HealthConnectCalorieTest.kt      # Unit tests for calorie/step proration & extra steps
 ├── gradle/
 │   └── libs.versions.toml                       # Version catalog
 ├── firebase-blueprint.json                      # Firestore schema blueprint
@@ -234,6 +247,11 @@ Security rules enforce:
 ./gradlew :app:testDebugUnitTest
 ```
 
+Run just the Health Connect calorie and step calculation suite (10 unit tests covering exact duplicate preference, partial-overlap linear proration, finer-slice priority over coarse blocks, Total/Active/BMR-subtracted modes, MET fallback, legacy workout matching, overlapping workout merging, extra non-workout step isolation, and stride-scaled net calories):
+```bash
+./gradlew :app:testDebugUnitTest --tests "com.example.HealthConnectCalorieTest"
+```
+
 ### Test Firestore Security Rules Locally
 Start the Firestore emulator on port `8085` and run the Node test suite covering unauthenticated denial, `UserProfile` bounds (including BMI & BMR fields) and immutability, food/drink entry CRUD, workout entry validation, weight entry bounds, and cross-user isolation:
 ```bash
@@ -243,6 +261,7 @@ FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
 
 ### On-Device Notes (Pixel 7 / Android 14+)
 - Built with stable `compileSdk = 36`, `targetSdk = 36`, and `minSdk = 26`.
-- Open **Health Connect** (built into Android 14+) and ensure your Pixel Watch / Fitbit app writes exercise and calorie data to Health Connect to enable automatic workout syncing.
+- Open **Health Connect** (built into Android 14+) and ensure your Pixel Watch / Fitbit app writes **Exercise**, **Total/Active calories**, and **Steps** to Health Connect to enable full automatic syncing.
+- If upgrading from an earlier build, open the **Watch Sync** sheet and tap **Allow** on the **Enable steps sync** banner to grant `READ_STEPS` for workout and extra non-workout steps.
 - Grant **Notifications** when enabling daily random weight check-ins, and optionally tap **Send test nudge** inside the Weight Check-In sheet to confirm delivery.
 - Existing users upgrading to the BMR release will be prompted once via the **Body Profile** sheet to add biological sex (and optional activity level / weight-loss goal) so BMR and daily calorie target guidance activate automatically.

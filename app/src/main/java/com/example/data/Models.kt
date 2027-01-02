@@ -240,6 +240,29 @@ data class ScannedPlateResult(
     val portionNote: String = "",
 )
 
+enum class WatchCalorieMode(val id: String, val label: String, val shortLabel: String) {
+    TOTAL("total", "Watch total", "Total"),
+    ACTIVE("active", "Active only", "Active");
+
+    companion object {
+        fun fromId(id: String?): WatchCalorieMode =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: TOTAL
+    }
+}
+
+enum class WatchCalorieSource(val label: String) {
+    TOTAL_RECORD("Watch total"),
+    ACTIVE_RECORD("Watch active"),
+    TOTAL_MINUS_BMR("Total − BMR"),
+    MET_ESTIMATE("MET estimate"),
+}
+
+data class WatchSyncResult(
+    val workouts: List<SyncedWatchWorkout>,
+    val extraSteps: List<SyncedWatchWorkout>,
+    val hasStepsPermission: Boolean,
+)
+
 data class SyncedWatchWorkout(
     val recordId: String,
     val dateKey: String,
@@ -252,9 +275,64 @@ data class SyncedWatchWorkout(
     val sourceLabel: String,
     val isFromPixelWatch: Boolean,
     val alreadySynced: Boolean = false,
+    val activeCalories: Int = 0,
+    val totalCalories: Int = 0,
+    val caloriesSource: WatchCalorieSource = if (caloriesFromWatch) WatchCalorieSource.TOTAL_RECORD else WatchCalorieSource.MET_ESTIMATE,
+    val existingWorkoutId: String? = null,
+    val existingCaloriesBurned: Int? = null,
+    val existingAiEstimated: Boolean = false,
+    val existingNotes: String = "",
+    val endedRecently: Boolean = false,
+    val stepsCount: Long = 0L,
+    val isExtraSteps: Boolean = false,
+    val totalDaySteps: Long = 0L,
+    val workoutDaySteps: Long = 0L,
 ) {
+    val hasCalorieUpdate: Boolean
+        get() = alreadySynced &&
+            existingWorkoutId != null &&
+            existingCaloriesBurned != null &&
+            existingCaloriesBurned != caloriesBurned &&
+            (caloriesFromWatch || isExtraSteps)
+
+    val hasStepsNoteUpdate: Boolean
+        get() {
+            if (!alreadySynced || existingWorkoutId == null || stepsCount <= 0L) return false
+            val formatted = formatStepCount(stepsCount)
+            return if (isExtraSteps) {
+                !existingNotes.startsWith("$formatted extra steps", ignoreCase = true)
+            } else {
+                !existingNotes.startsWith("$formatted steps", ignoreCase = true) &&
+                    !existingNotes.contains("· $formatted steps", ignoreCase = true)
+            }
+        }
+
+    val hasUpdate: Boolean
+        get() = hasCalorieUpdate || hasStepsNoteUpdate
+
     val syncNotes: String
-        get() = "Synced from $sourceLabel · $startTimeLabel".take(240)
+        get() = if (isExtraSteps) {
+            val extraText = formatStepCount(stepsCount)
+            val totalText = formatStepCount(totalDaySteps)
+            val workoutText = formatStepCount(workoutDaySteps)
+            if (workoutDaySteps > 0L) {
+                "$extraText extra steps · $totalText total − $workoutText workout · $sourceLabel"
+            } else {
+                "$extraText extra steps · Non-workout · $sourceLabel"
+            }.take(240)
+        } else {
+            buildString {
+                if (stepsCount > 0L) append("${formatStepCount(stepsCount)} steps · ")
+                append("Synced from $sourceLabel · $startTimeLabel · ${caloriesSource.label}")
+            }.take(240)
+        }
+
+    companion object {
+        const val EXTRA_STEPS_WORKOUT_TYPE = "Extra Daily Steps"
+
+        fun formatStepCount(steps: Long): String =
+            String.format(Locale.US, "%,d", steps.coerceAtLeast(0L))
+    }
 }
 
 data class DailySummary(

@@ -24,6 +24,7 @@ import com.example.data.ScannedLabelResult
 import com.example.data.ScannedPlateResult
 import com.example.data.SyncedWatchWorkout
 import com.example.data.UserProfile
+import com.example.data.WatchCalorieMode
 import com.example.data.WeightEntry
 import com.example.data.WorkoutEntry
 import com.example.data.WorkoutIntensity
@@ -70,7 +71,12 @@ sealed interface FoodScanState {
 sealed interface WatchSyncUiState {
     data object Idle : WatchSyncUiState
     data object Loading : WatchSyncUiState
-    data class Ready(val workouts: List<SyncedWatchWorkout>, val daysBack: Int) : WatchSyncUiState
+    data class Ready(
+        val workouts: List<SyncedWatchWorkout>,
+        val extraSteps: List<SyncedWatchWorkout> = emptyList(),
+        val hasStepsPermission: Boolean = true,
+        val daysBack: Int,
+    ) : WatchSyncUiState
     data class Error(val message: String) : WatchSyncUiState
 }
 
@@ -355,6 +361,9 @@ class CaloraViewModel(
         daysBack: Int,
         userWeightKg: Double,
         existingWorkouts: List<WorkoutEntry>,
+        calorieMode: WatchCalorieMode = WatchCalorieMode.TOTAL,
+        dailyBmrCalories: Int? = null,
+        userHeightCm: Double = 0.0,
     ) {
         viewModelScope.launch {
             _watchSyncState.value = WatchSyncUiState.Loading
@@ -363,10 +372,18 @@ class CaloraViewModel(
                 daysBack = daysBack,
                 userWeightKg = userWeightKg,
                 existingWorkouts = existingWorkouts,
+                calorieMode = calorieMode,
+                dailyBmrCalories = dailyBmrCalories,
+                userHeightCm = userHeightCm,
             )
             result.fold(
-                onSuccess = { list ->
-                    _watchSyncState.value = WatchSyncUiState.Ready(list, daysBack)
+                onSuccess = { syncResult ->
+                    _watchSyncState.value = WatchSyncUiState.Ready(
+                        workouts = syncResult.workouts,
+                        extraSteps = syncResult.extraSteps,
+                        hasStepsPermission = syncResult.hasStepsPermission,
+                        daysBack = daysBack,
+                    )
                 },
                 onFailure = { error ->
                     _watchSyncState.value = WatchSyncUiState.Error(
@@ -387,9 +404,21 @@ class CaloraViewModel(
             _isSaving.value = false
             result.fold(
                 onSuccess = {
+                    val newCount = workouts.count { !it.alreadySynced }
+                    val updatedCount = workouts.count { it.hasUpdate }
+                    val extraCount = workouts.count { it.isExtraSteps }
                     val totalBurn = workouts.sumOf { it.caloriesBurned }
-                    recentlyImportedRecordIds.addAll(workouts.map { it.recordId })
-                    _actionMessage.value = "Synced ${workouts.size} watch workout${if (workouts.size == 1) "" else "s"} (−$totalBurn kcal)"
+                    recentlyImportedRecordIds.addAll(workouts.filter { !it.isExtraSteps }.map { it.recordId })
+                    _actionMessage.value = when {
+                        newCount > 0 && updatedCount > 0 ->
+                            "Synced $newCount new & updated $updatedCount entr${if (updatedCount == 1) "y" else "ies"} (−$totalBurn kcal)"
+                        updatedCount > 0 ->
+                            "Updated $updatedCount synced entr${if (updatedCount == 1) "y" else "ies"} (−$totalBurn kcal)"
+                        extraCount == workouts.size ->
+                            "Synced $extraCount extra steps log${if (extraCount == 1) "" else "s"} (−$totalBurn kcal)"
+                        else ->
+                            "Synced $newCount watch entr${if (newCount == 1) "y" else "ies"} (−$totalBurn kcal)"
+                    }
                     _watchSyncState.value = WatchSyncUiState.Idle
                     onComplete()
                 },
@@ -404,6 +433,9 @@ class CaloraViewModel(
         context: Context,
         userWeightKg: Double,
         existingWorkouts: List<WorkoutEntry>,
+        calorieMode: WatchCalorieMode = WatchCalorieMode.TOTAL,
+        dailyBmrCalories: Int? = null,
+        userHeightCm: Double = 0.0,
         onSyncedTimestamp: (Long) -> Unit,
     ) {
         if (autoSyncInFlight) return
@@ -411,24 +443,48 @@ class CaloraViewModel(
             autoSyncInFlight = true
             try {
                 val client = HealthConnectSyncManager.getClientOrNull(context) ?: return@launch
-                if (!HealthConnectSyncManager.hasAllPermissions(client)) return@launch
+                if (!HealthConnectSyncManager.hasWorkoutPermissions(client)) return@launch
 
                 val result = HealthConnectSyncManager.readRecentWorkouts(
                     context = context,
                     daysBack = 7,
                     userWeightKg = userWeightKg,
                     existingWorkouts = existingWorkouts,
+                    calorieMode = calorieMode,
+                    dailyBmrCalories = dailyBmrCalories,
+                    userHeightCm = userHeightCm,
                 )
-                result.onSuccess { fetched ->
+                result.onSuccess { syncResult ->
                     val nowMs = System.currentTimeMillis()
                     onSyncedTimestamp(nowMs)
-                    val newWorkouts = fetched.filter { !it.alreadySynced && it.recordId !in recentlyImportedRecordIds }
-                    if (newWorkouts.isNotEmpty()) {
-                        val saveResult = repository.addWorkouts(currentUserId, newWorkouts)
+                    val workoutsToSave = syncResult.workouts.filter { workout ->
+                        val isNewReady = !workout.alreadySynced &&
+                            workout.recordId !in recentlyImportedRecordIds &&
+                            (workout.caloriesFromWatch || !workout.endedRecently)
+                        val isEstimateUpgrade = workout.hasCalorieUpdate &&
+                            workout.existingAiEstimated
+                        val isStepsBackfill = workout.hasStepsNoteUpdate && !workout.hasCalorieUpdate
+                        isNewReady || isEstimateUpgrade || isStepsBackfill
+                    }
+                    val extraStepsToSave = syncResult.extraSteps.filter { entry ->
+                        !entry.alreadySynced || entry.hasCalorieUpdate || entry.hasStepsNoteUpdate
+                    }
+                    val toSave = workoutsToSave + extraStepsToSave
+                    if (toSave.isNotEmpty()) {
+                        val saveResult = repository.addWorkouts(currentUserId, toSave)
                         saveResult.onSuccess {
-                            recentlyImportedRecordIds.addAll(newWorkouts.map { it.recordId })
-                            val totalBurn = newWorkouts.sumOf { it.caloriesBurned }
-                            _actionMessage.value = "Auto-synced ${newWorkouts.size} watch workout${if (newWorkouts.size == 1) "" else "s"} (−$totalBurn kcal)"
+                            recentlyImportedRecordIds.addAll(workoutsToSave.map { it.recordId })
+                            val newCount = toSave.count { !it.alreadySynced }
+                            val updatedCount = toSave.count { it.hasUpdate }
+                            val totalBurn = toSave.sumOf { it.caloriesBurned }
+                            _actionMessage.value = when {
+                                newCount > 0 && updatedCount > 0 ->
+                                    "Auto-synced $newCount & updated $updatedCount entr${if (updatedCount == 1) "y" else "ies"} (−$totalBurn kcal)"
+                                updatedCount > 0 ->
+                                    "Updated $updatedCount synced entr${if (updatedCount == 1) "y" else "ies"} with exact steps/kcal"
+                                else ->
+                                    "Auto-synced $newCount watch entr${if (newCount == 1) "y" else "ies"} (−$totalBurn kcal)"
+                            }
                         }
                     }
                 }.onFailure { error ->

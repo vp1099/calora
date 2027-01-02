@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -67,6 +68,7 @@ import com.example.data.DateKeys
 import com.example.data.HealthConnectStatus
 import com.example.data.HealthConnectSyncManager
 import com.example.data.SyncedWatchWorkout
+import com.example.data.WatchCalorieMode
 import com.example.viewmodel.WatchSyncUiState
 import kotlinx.coroutines.launch
 
@@ -76,9 +78,11 @@ fun WatchSyncSheet(
     userWeightKg: Double,
     syncState: WatchSyncUiState,
     autoSyncEnabled: Boolean,
+    calorieMode: WatchCalorieMode,
     lastSyncedMs: Long,
     isSaving: Boolean,
     onToggleAutoSync: (Boolean) -> Unit,
+    onChangeCalorieMode: (WatchCalorieMode) -> Unit,
     onLoadWorkouts: (daysBack: Int) -> Unit,
     onImportWorkouts: (List<SyncedWatchWorkout>) -> Unit,
     onResetSync: () -> Unit,
@@ -100,7 +104,7 @@ fun WatchSyncSheet(
         sdkStatus = status
         if (status == HealthConnectStatus.AVAILABLE) {
             val client = HealthConnectSyncManager.getClientOrNull(context)
-            val granted = client != null && HealthConnectSyncManager.hasAllPermissions(client)
+            val granted = client != null && HealthConnectSyncManager.hasWorkoutPermissions(client)
             hasPermissions = granted
             if (granted && autoSync) {
                 onLoadWorkouts(selectedDaysBack)
@@ -119,8 +123,8 @@ fun WatchSyncSheet(
         if (syncState is WatchSyncUiState.Ready) {
             selectedIds.clear()
             selectedIds.addAll(
-                syncState.workouts
-                    .filter { !it.alreadySynced }
+                (syncState.workouts + syncState.extraSteps)
+                    .filter { !it.alreadySynced || it.hasUpdate }
                     .map { it.recordId }
             )
         }
@@ -129,9 +133,9 @@ fun WatchSyncSheet(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract(),
     ) { granted ->
-        val allGranted = granted.containsAll(HealthConnectSyncManager.REQUIRED_PERMISSIONS)
-        hasPermissions = allGranted
-        if (allGranted) {
+        val workoutsGranted = granted.containsAll(HealthConnectSyncManager.WORKOUT_PERMISSIONS)
+        hasPermissions = workoutsGranted
+        if (workoutsGranted) {
             onLoadWorkouts(selectedDaysBack)
         }
     }
@@ -272,7 +276,7 @@ fun WatchSyncSheet(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "Calora reads your exercise sessions and active calories burned from Health Connect (where Pixel Watch / Fitbit saves workouts).",
+                                text = "Calora reads your exercise sessions, calories burned, and step counts from Health Connect (where Pixel Watch / Fitbit saves workouts).",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
@@ -366,6 +370,53 @@ fun WatchSyncSheet(
                         }
                     }
 
+                    // Calorie calculation mode (Watch total vs Active only)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "Calorie mode",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = if (calorieMode == WatchCalorieMode.TOTAL) {
+                                    "Matches the total workout calories shown on your Pixel Watch / Fitbit summary."
+                                } else {
+                                    "Uses active exercise calories above your resting BMR only."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                WatchCalorieMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = calorieMode == mode,
+                                        onClick = {
+                                            if (calorieMode != mode) {
+                                                onChangeCalorieMode(mode)
+                                                onLoadWorkouts(selectedDaysBack)
+                                            }
+                                        },
+                                        label = { Text(mode.label) },
+                                        modifier = Modifier.testTag("watch_calorie_mode_${mode.id}"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -433,76 +484,238 @@ fun WatchSyncSheet(
                         }
 
                         is WatchSyncUiState.Ready -> {
-                            if (syncState.workouts.isEmpty()) {
+                            if (!syncState.hasStepsPermission) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.DirectionsWalk,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Enable steps sync",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = "Allow step access to import workout steps and extra non-workout steps.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                permissionLauncher.launch(HealthConnectSyncManager.REQUIRED_PERMISSIONS)
+                                            },
+                                            modifier = Modifier.testTag("grant_steps_permission_button"),
+                                        ) {
+                                            Text("Allow")
+                                        }
+                                    }
+                                }
+                            }
+
+                            val allEntries = syncState.workouts + syncState.extraSteps
+                            if (allEntries.isEmpty()) {
                                 StatusCard(
-                                    title = "No workouts found in the last ${syncState.daysBack} day${if (syncState.daysBack == 1) "" else "s"}",
-                                    message = "Record a workout on your Pixel Watch, wait for Fitbit to sync, and ensure Fitbit → Health Connect sync is enabled.",
+                                    title = "No workouts or extra steps in the last ${syncState.daysBack} day${if (syncState.daysBack == 1) "" else "s"}",
+                                    message = "Record a workout or walk with your Pixel Watch, wait for Fitbit to sync, and ensure Fitbit → Health Connect sync is enabled.",
                                 )
                             } else {
-                                val selectable = syncState.workouts.filter { !it.alreadySynced }
+                                val selectable = allEntries.filter { !it.alreadySynced || it.hasUpdate }
                                 val chosen = selectable.filter { it.recordId in selectedIds }
 
-                                Text(
-                                    text = "${syncState.workouts.size} workout${if (syncState.workouts.size == 1) "" else "s"} found · ${chosen.size} selected",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                if (syncState.workouts.isNotEmpty()) {
+                                    Text(
+                                        text = "Workouts (${syncState.workouts.size})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
 
-                                syncState.workouts.forEach { workout ->
-                                    val isChecked = !workout.alreadySynced && workout.recordId in selectedIds
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 6.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
+                                    syncState.workouts.forEach { workout ->
+                                        val canSelect = !workout.alreadySynced || workout.hasUpdate
+                                        val isChecked = canSelect && workout.recordId in selectedIds
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier.fillMaxWidth(),
                                         ) {
-                                            Checkbox(
-                                                checked = isChecked,
-                                                enabled = !workout.alreadySynced,
-                                                onCheckedChange = { checked ->
-                                                    if (checked) {
-                                                        if (workout.recordId !in selectedIds) selectedIds.add(workout.recordId)
-                                                    } else {
-                                                        selectedIds.remove(workout.recordId)
-                                                    }
-                                                },
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = workout.workoutType,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = "${DateKeys.friendlyTitle(workout.dateKey)} · ${workout.startTimeLabel} · ${workout.durationMinutes} min",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                                Text(
-                                                    text = buildString {
-                                                        append(workout.sourceLabel)
-                                                        if (workout.alreadySynced) append(" · Already synced")
-                                                        else if (workout.caloriesFromWatch) append(" · Watch kcal")
-                                                        else append(" · MET est. (${userWeightKg.toInt()} kg)")
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 6.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Checkbox(
+                                                    checked = isChecked,
+                                                    enabled = canSelect,
+                                                    onCheckedChange = { checked ->
+                                                        if (checked) {
+                                                            if (workout.recordId !in selectedIds) selectedIds.add(workout.recordId)
+                                                        } else {
+                                                            selectedIds.remove(workout.recordId)
+                                                        }
                                                     },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (workout.alreadySynced) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = workout.workoutType,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    val stepsPart = if (workout.stepsCount > 0L) {
+                                                        " · ${SyncedWatchWorkout.formatStepCount(workout.stepsCount)} steps"
+                                                    } else {
+                                                        ""
+                                                    }
+                                                    Text(
+                                                        text = "${DateKeys.friendlyTitle(workout.dateKey)} · ${workout.startTimeLabel} · ${workout.durationMinutes} min$stepsPart",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    Text(
+                                                        text = buildString {
+                                                            append(workout.sourceLabel)
+                                                            when {
+                                                                workout.hasCalorieUpdate ->
+                                                                    append(" · Update ${workout.existingCaloriesBurned} → ${workout.caloriesBurned} kcal")
+                                                                workout.hasStepsNoteUpdate ->
+                                                                    append(" · Add ${SyncedWatchWorkout.formatStepCount(workout.stepsCount)} steps")
+                                                                workout.alreadySynced ->
+                                                                    append(" · Already synced")
+                                                                workout.caloriesFromWatch ->
+                                                                    append(" · ${workout.caloriesSource.label}")
+                                                                workout.endedRecently ->
+                                                                    append(" · Waiting for watch kcal (MET est.)")
+                                                                else ->
+                                                                    append(" · MET est. (${userWeightKg.toInt()} kg)")
+                                                            }
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = when {
+                                                            workout.hasUpdate -> MaterialTheme.colorScheme.tertiary
+                                                            workout.alreadySynced -> MaterialTheme.colorScheme.primary
+                                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                    )
+                                                    if (workout.totalCalories > 0 && workout.activeCalories > 0) {
+                                                        Text(
+                                                            text = "Total: ${workout.totalCalories} kcal · Active: ${workout.activeCalories} kcal",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "−${workout.caloriesBurned}\nkcal",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.secondary,
+                                                    fontWeight = FontWeight.Bold,
                                                 )
                                             }
-                                            Text(
-                                                text = "−${workout.caloriesBurned}\nkcal",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.secondary,
-                                                fontWeight = FontWeight.Bold,
-                                            )
+                                        }
+                                    }
+                                }
+
+                                if (syncState.extraSteps.isNotEmpty()) {
+                                    Text(
+                                        text = "Extra steps (non-workout only)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+
+                                    syncState.extraSteps.forEach { extra ->
+                                        val canSelect = !extra.alreadySynced || extra.hasUpdate
+                                        val isChecked = canSelect && extra.recordId in selectedIds
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                                            shape = RoundedCornerShape(16.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 6.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Checkbox(
+                                                    checked = isChecked,
+                                                    enabled = canSelect,
+                                                    onCheckedChange = { checked ->
+                                                        if (checked) {
+                                                            if (extra.recordId !in selectedIds) selectedIds.add(extra.recordId)
+                                                        } else {
+                                                            selectedIds.remove(extra.recordId)
+                                                        }
+                                                    },
+                                                )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "${extra.workoutType} · ${DateKeys.friendlyTitle(extra.dateKey)}",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    val extraText = SyncedWatchWorkout.formatStepCount(extra.stepsCount)
+                                                    val totalText = SyncedWatchWorkout.formatStepCount(extra.totalDaySteps)
+                                                    val workoutText = SyncedWatchWorkout.formatStepCount(extra.workoutDaySteps)
+                                                    Text(
+                                                        text = "$extraText extra steps · ~${extra.durationMinutes} min walking",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    Text(
+                                                        text = if (extra.workoutDaySteps > 0L) {
+                                                            "$totalText total − $workoutText in workouts"
+                                                        } else {
+                                                            "$totalText total steps · No workouts logged"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    Text(
+                                                        text = when {
+                                                            extra.hasCalorieUpdate ->
+                                                                "${extra.sourceLabel} · Update ${extra.existingCaloriesBurned} → ${extra.caloriesBurned} kcal"
+                                                            extra.hasStepsNoteUpdate ->
+                                                                "${extra.sourceLabel} · Update step count"
+                                                            extra.alreadySynced ->
+                                                                "${extra.sourceLabel} · Already synced"
+                                                            else ->
+                                                                "${extra.sourceLabel} · Net step burn (${userWeightKg.toInt()} kg)"
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = when {
+                                                            extra.hasUpdate -> MaterialTheme.colorScheme.tertiary
+                                                            extra.alreadySynced -> MaterialTheme.colorScheme.primary
+                                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "−${extra.caloriesBurned}\nkcal",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.secondary,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -523,11 +736,19 @@ fun WatchSyncSheet(
                                             strokeWidth = 2.dp,
                                         )
                                     } else {
+                                        val newCount = chosen.count { !it.alreadySynced }
+                                        val updateCount = chosen.count { it.hasUpdate }
                                         val totalKcal = chosen.sumOf { it.caloriesBurned }
-                                        Text(
-                                            if (chosen.isEmpty()) "All workouts already synced"
-                                            else "Import ${chosen.size} Workout${if (chosen.size == 1) "" else "s"} (−$totalKcal kcal)"
-                                        )
+                                        val buttonLabel = when {
+                                            chosen.isEmpty() -> "All workouts & steps up to date"
+                                            newCount > 0 && updateCount > 0 ->
+                                                "Import $newCount & Update $updateCount (−$totalKcal kcal)"
+                                            updateCount > 0 ->
+                                                "Update $updateCount Entr${if (updateCount == 1) "y" else "ies"} (−$totalKcal kcal)"
+                                            else ->
+                                                "Import $newCount Entr${if (newCount == 1) "y" else "ies"} (−$totalKcal kcal)"
+                                        }
+                                        Text(buttonLabel)
                                     }
                                 }
                             }
